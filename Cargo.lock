@@ -589,6 +589,7 @@ dependencies = [
  "skrifa",
  "smithay-client-toolkit 0.21.1",
  "softbuffer",
+ "tempfile",
  "tiny-skia 0.12.0",
  "tokio",
  "wayland-client",

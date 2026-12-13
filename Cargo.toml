@@ -78,6 +78,7 @@ sha2 = "0.11.0"
 skrifa = { version = "0.42", default-features = false, features = ["std"] }
 # The indicator overlay: layer-shell surfaces drawn on the CPU into shm buffers.
 smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop"] }
+tempfile = "3"
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
 tokio = { version = "1.53.3", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 wayland-client = "0.31.11"

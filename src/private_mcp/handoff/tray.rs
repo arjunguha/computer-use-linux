@@ -9,7 +9,23 @@ pub(super) enum Action {
     Quit,
 }
 
+const ICON: &str = "agent-sh-computer-use-symbolic";
+
+// Give the desktop a scalable, recolorable icon even for an uninstalled binary.
+fn icon_directory() -> std::io::Result<tempfile::TempDir> {
+    let dir = tempfile::tempdir_in(
+        std::env::var_os("XDG_RUNTIME_DIR")
+            .ok_or_else(|| std::io::Error::other("missing XDG_RUNTIME_DIR"))?,
+    )?;
+    std::fs::write(
+        dir.path().join(format!("{ICON}.svg")),
+        include_bytes!("agent-sh-computer-use-symbolic.svg"),
+    )?;
+    Ok(dir)
+}
+
 struct Indicator {
+    icons: Option<tempfile::TempDir>,
     events: EventLoopProxy<Action>,
     title: String,
     visible: bool,
@@ -25,7 +41,19 @@ impl Tray for Indicator {
     }
 
     fn icon_name(&self) -> String {
-        "video-display-symbolic".into()
+        if self.icons.is_some() {
+            ICON
+        } else {
+            "video-display-symbolic"
+        }
+        .into()
+    }
+
+    fn icon_theme_path(&self) -> String {
+        self.icons
+            .as_ref()
+            .map(|dir| dir.path().to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 
     fn activate(&mut self, _: i32, _: i32) {
@@ -82,6 +110,9 @@ pub(super) async fn run(
     mut visible: watch::Receiver<bool>,
 ) {
     let tray = Indicator {
+        icons: icon_directory()
+            .map_err(|err| eprintln!("Using stock tray icon: {err}"))
+            .ok(),
         events: events.clone(),
         title,
         visible: false,
