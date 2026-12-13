@@ -57,12 +57,14 @@ anyhow = "1.0.102"
 atspi = { version = "0.29.0", default-features = false, features = ["proxies", "wrappers", "tokio"] }
 atspi-connection = { version = "0.13.0", default-features = false, features = ["wrappers"] }
 base64 = "0.22.1"
+bytemuck = "1"
 evdev = "0.13.2"
 futures-util = "0.3.32"
 getrandom = "0.4.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # Pure-Rust XKB keymap parser for the GNOME portal text preflight (no libxkbcommon).
 kbvm = "0.2.0"
+ksni = "0.3"
 libc = "0.2"
 reis = { version = "0.7.1", features = ["tokio"] }
 rmcp = { version = "3.5.1", features = ["transport-io", "transport-streamable-http-server"] }
@@ -79,7 +81,10 @@ smithay-client-toolkit = { version = "0.21.1", default-features = false, feature
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
 tokio = { version = "1.53.3", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 wayland-client = "0.31.11"
-wayland-protocols = { version = "0.32.9", features = ["client", "staging"] }
+wayland-server = "0.31"
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+softbuffer = { version = "0.4", default-features = false, features = ["wayland", "wayland-dlopen"] }
+wayland-protocols = { version = "0.32.9", features = ["client", "server", "staging"] }
 wayland-protocols-misc = { version = "0.3.12", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
 wayland-scanner = "0.31.10"

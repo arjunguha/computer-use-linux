@@ -629,6 +629,17 @@ pub(crate) fn doctor_summary() -> serde_json::Value {
     }
 }
 
+pub(crate) fn private_key_plan(
+    display: &crate::x11_display::X11Display,
+    strokes: &[Stroke],
+) -> Result<Vec<Vec<u8>>> {
+    let map = x11::KeyMap::read(display)?;
+    strokes
+        .iter()
+        .map(|stroke| x11::plan_stroke(stroke, &map, &map))
+        .collect()
+}
+
 mod x11 {
     use super::*;
     use crate::x11_display::X11Display;
@@ -1051,7 +1062,7 @@ mod x11 {
     }
 
     impl KeyMap {
-        fn read(display: &X11Display) -> Result<Self> {
+        pub(super) fn read(display: &X11Display) -> Result<Self> {
             let conn = display.conn();
             let setup = conn.setup();
             let (min, max) = (setup.min_keycode, setup.max_keycode);

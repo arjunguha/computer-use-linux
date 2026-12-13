@@ -4937,7 +4937,12 @@ pub async fn serve_mcp(listen: Option<crate::http_listen::ListenConfig>) -> Resu
     if let Some(config) = listen {
         server.require_snapshot_ids = true;
         server.http_transport = true;
-        let served = crate::http_listen::serve_http(server, config).await;
+        // Each MCP session gets its own one-time background notice.
+        let served = crate::http_listen::serve_http(
+            move || server.for_new_session(),
+            crate::http_listen::Endpoint::Authenticated(config),
+        )
+        .await;
         crate::agent_seat::shutdown();
         crate::virtual_pen::shutdown();
         let signal = served?;

@@ -375,10 +375,14 @@ impl X11Display {
 
     fn connect_until(deadline: Instant) -> Result<Self> {
         let display = env::var("DISPLAY").context("DISPLAY is not set")?;
-        Self::connect_named(&display, deadline)
+        Self::connect_named(&display, deadline, None)
     }
 
-    fn connect_named(display: &str, deadline: Instant) -> Result<Self> {
+    pub(crate) fn connect_named(
+        display: &str,
+        deadline: Instant,
+        cookie: Option<Vec<u8>>,
+    ) -> Result<Self> {
         let parsed = parse_display(Some(display))?;
         let screen = usize::from(parsed.screen);
         let mut last_error = anyhow!("no X11 connection addresses");
@@ -413,9 +417,13 @@ impl X11Display {
         let (inner, (family, address)) = connected
             .ok_or(last_error)
             .context("failed to connect to the X server named by DISPLAY")?;
-        let (auth_name, auth_data) = get_auth(family, &address, parsed.display)
-            .unwrap_or(None)
-            .unwrap_or_default();
+        let (auth_name, auth_data) = cookie
+            .map(|data| (b"MIT-MAGIC-COOKIE-1".to_vec(), data))
+            .unwrap_or_else(|| {
+                get_auth(family, &address, parsed.display)
+                    .unwrap_or(None)
+                    .unwrap_or_default()
+            });
         let conn = RustConnection::connect_to_stream_with_auth_info(
             DeadlineStream {
                 inner,

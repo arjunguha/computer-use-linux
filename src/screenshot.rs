@@ -561,7 +561,7 @@ async fn capture_with_x11() -> Result<RawScreenshotCapture> {
     })
 }
 
-fn encode_rgb_png(width: u32, height: u32, rgb: Vec<u8>) -> Result<Vec<u8>> {
+pub(crate) fn encode_rgb_png(width: u32, height: u32, rgb: Vec<u8>) -> Result<Vec<u8>> {
     let buffer = image::RgbImage::from_raw(width, height, rgb)
         .context("X11 root image did not match its dimensions")?;
     let mut out = Vec::new();

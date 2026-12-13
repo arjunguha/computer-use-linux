@@ -20,6 +20,7 @@ pub mod indicator;
 mod keyboard_keymap;
 mod pixelflux;
 mod pointer_path;
+mod private_mcp;
 mod remote_desktop;
 mod repl;
 mod screenshot_file;

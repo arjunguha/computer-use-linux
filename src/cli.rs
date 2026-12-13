@@ -23,6 +23,15 @@ struct Subcommand {
 
 const SUBCOMMANDS: &[Subcommand] = &[
     Subcommand {
+        name: "private-mcp",
+        arguments: "--listen ADDR:PORT",
+        required: 0,
+        allowed: 0,
+        summary: "Share one private Xwayland window over streamable HTTP at /mcp.",
+        details: "Starts empty and hidden in the system tray when available. Closing the window hides it while the tray is available. Choose Quit to end the session. Loopback only, no authentication. Use --listen localhost:5002. Any local client can launch programs as your user.",
+        hidden: false,
+    },
+    Subcommand {
         name: "mcp",
         arguments: "[--listen ADDR:PORT [--allowed-host NAME]...]",
         required: 0,
@@ -172,7 +181,7 @@ fn parse_invocation(arguments: &[String]) -> Result<Invocation, UsageError> {
     // `mcp --listen ADDR:PORT` and `--allowed-host NAME` are the only options that take a value.
     let mut listen = None;
     let mut allowed_hosts = Vec::new();
-    if subcommand.name == "mcp" {
+    if matches!(subcommand.name, "mcp" | "private-mcp") {
         if let Some(at) = rest[..options_end]
             .iter()
             .position(|argument| argument == "--listen")
@@ -184,6 +193,8 @@ fn parse_invocation(arguments: &[String]) -> Result<Invocation, UsageError> {
             rest.remove(at);
             options_end -= 2;
         }
+    }
+    if subcommand.name == "mcp" {
         while let Some(at) = rest[..options_end]
             .iter()
             .position(|argument| argument == "--allowed-host")
@@ -232,6 +243,9 @@ fn parse_invocation(arguments: &[String]) -> Result<Invocation, UsageError> {
         {
             return Err(error(format!("'{value}' is not an integer coordinate")));
         }
+    }
+    if subcommand.name == "private-mcp" && listen.is_none() {
+        return Err(error("'private-mcp' needs --listen ADDR:PORT".to_string()));
     }
     // After the count check, so a bare address without --listen stays an error.
     positionals.extend(listen);
@@ -330,6 +344,9 @@ pub(crate) async fn run_from_env() -> Result<()> {
     diagnostics::hydrate_session_bus_env();
 
     match subcommand.name {
+        "private-mcp" => {
+            crate::private_mcp::serve(http_listen::Loopback::parse(&positionals[0])?).await
+        }
         "mcp" => server::serve_mcp(listen).await,
         "guard-accessibility" => crate::accessibility_guard::run().await,
         "doctor" => {
@@ -511,6 +528,18 @@ mod tests {
                 "setup-window-targeting help leaves out {field}"
             );
         }
+    }
+
+    #[test]
+    fn private_mcp_requires_http_and_accepts_no_programs() {
+        assert!(parse(&["private-mcp"]).contains("needs --listen"));
+        assert_eq!(
+            parse(&["private-mcp", "--listen", "127.0.0.1:0"]),
+            r#"run private-mcp ["127.0.0.1:0"]"#
+        );
+        assert!(
+            parse(&["private-mcp", "--listen", "127.0.0.1:0", "--", "xterm"]).starts_with("error:")
+        );
     }
 
     #[test]

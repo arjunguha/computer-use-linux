@@ -1,4 +1,3 @@
-use crate::server::ComputerUseLinux;
 use anyhow::{Context, Result};
 use axum::extract::Request;
 use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
@@ -24,6 +23,33 @@ pub(crate) struct ListenConfig {
     pub addr: SocketAddr,
     pub allowed_hosts: Vec<String>,
     pub token: String,
+}
+
+/// Validate before opening Xwayland. Only this address type permits unauthenticated HTTP.
+pub(crate) struct Loopback(SocketAddr);
+
+impl Loopback {
+    pub(crate) fn parse(value: &str) -> Result<Self> {
+        let addr = match value.strip_prefix("localhost:") {
+            Some(port) => SocketAddr::from((
+                [127, 0, 0, 1],
+                port.parse().context("invalid localhost port")?,
+            )),
+            None => value
+                .parse()
+                .with_context(|| format!("invalid listen address {value}"))?,
+        };
+        anyhow::ensure!(
+            addr.ip().is_loopback(),
+            "private-mcp requires a loopback address"
+        );
+        Ok(Self(addr))
+    }
+}
+
+pub(crate) enum Endpoint {
+    Authenticated(ListenConfig),
+    Private(Loopback),
 }
 
 pub(crate) fn token_digest(token: &str) -> [u8; 32] {
@@ -94,14 +120,18 @@ pub(crate) fn bearer_matches(header: Option<&HeaderValue>, expected: &[u8; 32]) 
 pub(crate) const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Serves until SIGTERM or SIGINT and returns that signal's number.
-pub(crate) async fn serve_http(server: ComputerUseLinux, config: ListenConfig) -> Result<i32> {
-    let ListenConfig {
-        addr,
-        allowed_hosts: allowed_hosts_extra,
-        token,
-    } = config;
-    let digest = token_digest(&token);
-    drop(token);
+pub(crate) async fn serve_http<S: rmcp::ServerHandler + 'static>(
+    new_session: impl Fn() -> S + Send + Sync + 'static,
+    endpoint: Endpoint,
+) -> Result<i32> {
+    let (addr, allowed_hosts_extra, digest) = match endpoint {
+        Endpoint::Authenticated(config) => (
+            config.addr,
+            config.allowed_hosts,
+            Some(token_digest(&config.token)),
+        ),
+        Endpoint::Private(Loopback(addr)) => (addr, vec![addr.ip().to_string()], None),
+    };
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
     let listener = tokio::net::TcpListener::bind(addr)
@@ -120,17 +150,13 @@ pub(crate) async fn serve_http(server: ComputerUseLinux, config: ListenConfig) -
     let mut session_manager = LocalSessionManager::default();
     session_manager.session_config.keep_alive = Some(SESSION_KEEP_ALIVE);
     let service = StreamableHttpService::new(
-        {
-            let server = server.clone();
-            // Each MCP session gets its own one-time background notice.
-            move || Ok(server.for_new_session())
-        },
+        move || Ok(new_session()),
         Arc::new(session_manager),
         http_config,
     );
-    let app = Router::new()
-        .nest_service("/mcp", service)
-        .layer(middleware::from_fn(
+    let mut app = Router::new().nest_service("/mcp", service);
+    if let Some(digest) = digest {
+        app = app.layer(middleware::from_fn(
             move |request: Request, next: Next| async move {
                 if bearer_matches(request.headers().get(AUTHORIZATION), &digest) {
                     next.run(request).await
@@ -139,6 +165,7 @@ pub(crate) async fn serve_http(server: ComputerUseLinux, config: ListenConfig) -
                 }
             },
         ));
+    }
     let service = TowerToHyperService::new(app);
     let mut connections = tokio::task::JoinSet::new();
     let signal = loop {

@@ -27,6 +27,7 @@ const COSMIC_SUBCOMMANDS: &[&str] = &[
 ];
 const SUBCOMMANDS: &[&str] = &[
     "mcp",
+    "private-mcp",
     "doctor",
     "setup",
     "guard-accessibility",

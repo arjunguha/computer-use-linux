@@ -537,3 +537,117 @@ fn http_screenshot_file_path_is_refused_before_any_capture_or_input() {
     assert!(!std::path::Path::new(target).exists());
     assert_eq!(hermetic.recorded(), "");
 }
+
+#[test]
+fn private_requires_loopback_before_opening_a_window() {
+    let hermetic = Hermetic::new();
+    for (args, expected) in [
+        (&["private-mcp"][..], "needs --listen"),
+        (
+            &["private-mcp", "--listen", "0.0.0.0:0"][..],
+            "requires a loopback address",
+        ),
+    ] {
+        let output = hermetic.command().args(args).output().unwrap();
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success() && err.contains(expected), "{err}");
+    }
+}
+
+#[test]
+#[ignore = "opens a private Xwayland window and xterm on a real Wayland session"]
+fn private_clients_share_apps_across_session_deletion() {
+    let mut server = Server(
+        Command::new(env!("CARGO_BIN_EXE_computer-use-linux"))
+            .args(["private-mcp", "--listen", "localhost:0"])
+            .env_remove("COMPUTER_USE_LINUX_MCP_TOKEN")
+            .env_remove("COMPUTER_USE_LINUX_MCP_TOKEN_FILE")
+            .stdin(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let port = bound_port(&mut server);
+    assert_eq!(
+        post_with(
+            port,
+            None,
+            &initialize_body("bad-host"),
+            None,
+            &[("Host", "untrusted.example")]
+        )
+        .0,
+        403
+    );
+    assert_eq!(
+        post_with(
+            port,
+            None,
+            &initialize_body("bad-origin"),
+            None,
+            &[("Origin", "https://untrusted.example")]
+        )
+        .0,
+        403
+    );
+    let connect = |name: &str| {
+        let (status, body, session) = post(port, None, &initialize_body(name), None);
+        assert_eq!(status, 200, "{body}");
+        let session = session.unwrap();
+        assert_eq!(
+            post(
+                port,
+                None,
+                r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+                Some(&session)
+            )
+            .0,
+            202
+        );
+        session
+    };
+    let list = |session: &str| {
+        let (status, body, _) = post(
+            port,
+            None,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_windows","arguments":{}}}"#,
+            Some(session),
+        );
+        assert_eq!(status, 200, "{body}");
+        body
+    };
+    let first = connect("first");
+    let second = connect("second");
+    assert_ne!(first, second);
+    let (status, body, _) = post(
+        port,
+        None,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"launch_app","arguments":{"program":"xterm","args":["-T","cul-shared-app","-e","cat"]}}}"#,
+        Some(&first),
+    );
+    assert!(status == 200 && body.contains("pid"), "{body}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !list(&second).contains("cul-shared-app") {
+        assert!(
+            Instant::now() < deadline,
+            "second session did not see xterm"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    for session in [first, second] {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        write!(stream,"DELETE /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nMcp-Session-Id: {session}\r\nConnection: close\r\n\r\n").unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 2"), "{response}");
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(list(&connect("third")).contains("cul-shared-app"));
+    // SAFETY: the test still owns this unreaped child.
+    assert_eq!(unsafe { libc::kill(server.id() as i32, libc::SIGTERM) }, 0);
+    assert!(server.wait().unwrap().success());
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+}

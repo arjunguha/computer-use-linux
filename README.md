@@ -46,6 +46,83 @@ The Rust crate is published as [`computer-use-linux`](https://crates.io/crates/c
 
 > Need an **isolated** desktop where the agent never touches your real mouse, keyboard, or focused window? Use the sibling project [**`agent-workspace-linux`**](https://github.com/agent-sh/agent-workspace-linux) alongside this one.
 
+### Private window in your current Wayland session
+
+The `private-mcp` HTTP server starts an empty Xwayland display with its own
+keyboard, pointer and screenshots. The window starts hidden. Apps can run
+and accept MCP input while the window is hidden.
+
+Open the monitor icon in the system tray and choose **Show Window** or
+**Hide Window**. On Ubuntu GNOME, double-click the icon to toggle directly.
+You can move the window between workspaces. Closing it hides it and preserves
+who has control. Choose **Quit** in the tray menu to end the session.
+
+This mode needs Xwayland with XTEST, a Wayland desktop and `fc-match` for
+button text. It works without the project's GNOME Shell extension. If no
+StatusNotifier tray is available, the window opens immediately and closing
+it ends the session.
+
+#### Taking control
+
+The agent starts in control. Physical typing and clicks inside the window
+stay out of the private apps. Hover over the window to reveal **Take Control**
+at the bottom center. It fades out when you leave or the window loses focus.
+
+Click **Take Control** to use the apps yourself. **Return Control** stays
+visible until you click it, even if you switch workspaces. The current MCP
+action finishes before the switch. While you have control, all clients can
+still take screenshots and list windows. Input, activation and app launches
+return an error. Blocked actions are never replayed.
+
+The outer window draws and handles the button. It never appears in private
+screenshots, and a click on it never reaches the app underneath. The physical
+keyboard uses the private X11 keymap. Handoff is always enabled.
+
+#### Starting the server
+
+**Any local process that can connect can launch programs as your user.**
+The private server accepts only loopback addresses and requires no token.
+Programs inherit your desktop session bus and accessibility settings and
+retain access to your files. The private display separates GUI input and
+capture only.
+
+Build with `cargo build --locked`. Run the server once in your Wayland session,
+independently of the clients.
+
+```sh
+target/debug/computer-use-linux private-mcp --listen localhost:5002
+```
+
+Point every client at `http://localhost:5002/mcp` using streamable HTTP.
+No Authorization header is needed. Host and Origin checks still apply.
+
+Each client has a separate MCP session. All clients see the same apps and
+share one keyboard, pointer and focus. Input calls run one at a time, but
+other clients can act between calls. Disconnecting every client leaves
+the display and apps running. You can also end the session with Ctrl+C or SIGTERM.
+
+`private-mcp` requires `--listen` and accepts no program arguments.
+Call `launch_app` once per program, for example
+
+```json
+{"program":"xterm","args":["-T","First","-geometry","70x24+0+0","-e","cat"]}
+```
+
+Each call starts a process on the same display and returns its PID.
+`args` is optional and passed literally. Use fresh X11 instances.
+Single-instance apps that reuse another process may open outside the
+private display. Closing every app leaves the server available for more
+launches.
+
+Use `list_windows` to find the new window after startup. Pass its `window_id`
+to `activate_window` to raise it and focus the private keyboard. There is no
+inner window manager, so use this tool to switch between overlapping apps.
+Use `screenshot`, `click`, `drag`, `scroll` (signed wheel steps), `type_text`
+and `press_key` to interact. Coordinates are local to the 1280×800 display.
+Keys must be representable on its X11 keymap. No action falls back to
+host input, screenshots or accessibility. Other windows on the same
+workspace remain outside the private display.
+
 ## What this is
 
 `computer-use-linux` is a Rust MCP server and CLI for Linux desktop control. It ships three binaries: the main `computer-use-linux` server/CLI, the `computer-use-linux-cosmic` Wayland toplevel helper for COSMIC, and the `computer-use-linux-indicator` click-through activity overlay. Any MCP host (Claude Code, Codex CLI, Codex Desktop's Linux build, [Pi Coding Agent](#pi-coding-agent), [Hermes Agent](https://github.com/NousResearch/hermes-agent), Claude Desktop, or your own client) can spawn it to inspect accessibility trees, list and focus windows, take screenshots, click, drag, scroll, type, and invoke semantic accessibility actions.
