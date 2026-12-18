@@ -35,6 +35,7 @@ struct Bridge {
 struct Buffer {
     file: Arc<File>,
     offset: u64,
+    root_layout: bool,
 }
 
 pub(super) fn connect(
@@ -176,22 +177,18 @@ requests!(
             ..
         } = q
         {
-            let buffer = init.init(
+            // Xwayland can allocate SHM pixmaps for GTK windows too. Only
+            // buffers actually committed to the root must match our frame.
+            init.init(
                 id,
                 Buffer {
                     file: file.clone(),
                     offset: offset as u64,
+                    root_layout: (width, height) == (SIZE.0.into(), SIZE.1.into())
+                        && stride == width * 4
+                        && offset >= 0,
                 },
             );
-            if (width, height) != (SIZE.0.into(), SIZE.1.into())
-                || stride != width * 4
-                || offset < 0
-            {
-                buffer.post_error(
-                    0u32,
-                    format!("unexpected Xwayland buffer {width}x{height}, stride {stride}"),
-                );
-            }
         }
     }
 );
@@ -202,6 +199,10 @@ requests!(wl_surface::WlSurface, (), |state, surface, q, _d, init| {
         wl_surface::Request::Commit => {
             if let Some(buffer) = state.pending.take() {
                 let data = buffer.data::<Buffer>().unwrap();
+                if !data.root_layout {
+                    surface.post_error(0u32, "unexpected Xwayland root buffer layout");
+                    return;
+                }
                 let mut frame = state.frame.lock().unwrap();
                 frame.pixels.resize(SIZE.0 as usize * SIZE.1 as usize, 0);
                 if let Err(e) = data

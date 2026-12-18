@@ -1949,7 +1949,7 @@ async fn verify_inserted_text(
     }))
 }
 
-async fn connect() -> Result<AccessibilityConnection> {
+pub(crate) async fn connect() -> Result<AccessibilityConnection> {
     hydrate_session_bus_env();
     AccessibilityConnection::new()
         .await
@@ -2250,7 +2250,10 @@ pub(crate) async fn object_ref_application_pid(object_ref_id: &str) -> Result<Op
     Ok(object_ref_pid(dbus.as_ref(), application.as_ref().unwrap_or(&object_ref)).await)
 }
 
-async fn object_ref_pid(dbus: Option<&DBusProxy<'_>>, object_ref: &ObjectRefOwned) -> Option<u32> {
+pub(crate) async fn object_ref_pid(
+    dbus: Option<&DBusProxy<'_>>,
+    object_ref: &ObjectRefOwned,
+) -> Option<u32> {
     let dbus = dbus?;
     let bus_name = BusName::try_from(object_ref.name_as_str()?.to_string()).ok()?;
     dbus.get_connection_unix_process_id(bus_name).await.ok()

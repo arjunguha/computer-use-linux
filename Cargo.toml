@@ -91,7 +91,7 @@ wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
 wayland-scanner = "0.31.10"
 # Pure-Rust X11 client (no libxcb). Native X11 sessions only: absolute window
 # origins for the EWMH backend (wmctrl -lG counts the frame offset twice, #157).
-x11rb = { version = "0.14", features = ["xinput", "xkb", "xtest"] }
+x11rb = { version = "0.14", features = ["res", "xinput", "xkb", "xtest"] }
 xkeysym = "0.2.1"
 zbus = "5.14.0"
 zbus_xml = "5.1.1"

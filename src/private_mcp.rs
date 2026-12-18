@@ -27,6 +27,7 @@ use tokio::{
 };
 use x11rb::protocol::{xproto::*, xtest::ConnectionExt as _};
 
+mod accessibility;
 mod handoff;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const SIZE: (i16, i16) = (1280, 800);
@@ -402,6 +403,26 @@ impl Private {
         }
     }
 
+    #[tool(
+        description = "Read the AT-SPI tree of one visible private window from list_windows. Returns flat nodes with index, parent_index, depth, role, name, description, text, states, attributes and display-relative bounds. Check truncated before relying on completeness. Pass --force-renderer-accessibility in launch_app args for Electron.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_accessibility_tree(&self, Parameters(p): Parameters<Activate>) -> CallToolResult {
+        match accessibility::snapshot(&self.display, p.window_id).await {
+            Ok(tree) => {
+                // Avoid duplicating multi-megabyte trees in the text content.
+                let mut result = CallToolResult::success(vec![ContentBlock::text(format!(
+                    "{} accessibility nodes (truncated={})",
+                    tree["nodes"].as_array().unwrap().len(),
+                    tree["truncated"]
+                ))]);
+                result.structured_content = Some(tree);
+                result
+            }
+            Err(e) => CallToolResult::error(vec![ContentBlock::text(format!("{e:#}"))]),
+        }
+    }
+
     #[tool(description = "Raise and focus a private window from list_windows before typing.")]
     async fn activate_window(&self, Parameters(p): Parameters<Activate>) -> CallToolResult {
         self.run(Access::Control, |d| {
@@ -509,6 +530,10 @@ impl Private {
 #[tool_handler]
 impl ServerHandler for Private {}
 
+// The private Xauthority file is unique per process.
+#[cfg(test)]
+static DISPLAY_LOCK: Mutex<()> = Mutex::const_new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -527,6 +552,7 @@ mod tests {
                 "activate_window",
                 "click",
                 "drag",
+                "get_accessibility_tree",
                 "launch_app",
                 "list_windows",
                 "press_key",

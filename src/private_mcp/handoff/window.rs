@@ -455,9 +455,6 @@ mod tests {
         },
     };
 
-    // The private Xauthority file is unique per process.
-    static DISPLAY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
     #[tokio::test]
     #[ignore = "requires a Wayland desktop and Xwayland"]
     async fn close_hides_until_tray_becomes_unavailable() -> Result<()> {
@@ -483,7 +480,7 @@ mod tests {
             fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
         }
 
-        let _guard = DISPLAY_LOCK.lock().await;
+        let _guard = crate::private_mcp::DISPLAY_LOCK.lock().await;
         let (mut host, server, bridge) = start_display().await?;
         let frame = bridge.frame.clone();
         let result = tokio::task::spawn_blocking(move || -> Result<()> {
@@ -526,7 +523,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires Xwayland and XDG_RUNTIME_DIR"]
     async fn host_handoff_consumes_clicks_and_gates_mcp() -> Result<()> {
-        let _guard = DISPLAY_LOCK.lock().await;
+        let _guard = crate::private_mcp::DISPLAY_LOCK.lock().await;
         let (mut host, server, bridge) = start_display().await?;
         let click = || {
             Parameters(Click {

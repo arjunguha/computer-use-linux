@@ -71,7 +71,7 @@ at the bottom center. It fades out when you leave or the window loses focus.
 Click **Take Control** to use the apps yourself. **Return Control** stays
 visible until you click it, even if you switch workspaces. The current MCP
 action finishes before the switch. While you have control, all clients can
-still take screenshots and list windows. Input, activation and app launches
+still take screenshots, list windows and read accessibility trees. Input, activation and app launches
 return an error. Blocked actions are never replayed.
 
 The outer window draws and handles the button. It never appears in private
@@ -120,8 +120,38 @@ inner window manager, so use this tool to switch between overlapping apps.
 Use `screenshot`, `click`, `drag`, `scroll` (signed wheel steps), `type_text`
 and `press_key` to interact. Coordinates are local to the 1280×800 display.
 Keys must be representable on its X11 keymap. No action falls back to
-host input, screenshots or accessibility. Other windows on the same
-workspace remain outside the private display.
+host input or screenshots. Other windows on the same workspace remain
+outside the private display.
+
+#### Reading a private window with AT-SPI
+
+Call `get_accessibility_tree` with a numeric `window_id` from `list_windows`.
+For Electron apps, enable renderer accessibility when starting a fresh
+instance, for example with these `launch_app` arguments.
+
+```json
+{"program":"discord","args":["--force-renderer-accessibility"]}
+```
+
+Read `structuredContent` for `window_id`, `truncated` and a flat `nodes`
+array in breadth-first order. Each node has a zero-based `index`,
+`parent_index` (null at the root), `depth`, `role`, `name`, `description`,
+`text`, `states`, `attributes`, and `bounds`. Attributes may include
+`id`, `class`, and `tag`. Bounds use private display coordinates
+(`x`, `y`, `width`, `height`) or null when unavailable. Optional text
+and attributes default to an empty string and object. The MCP text
+content contains only a summary to avoid duplicating large responses.
+
+The server checks the X-Resource client PID and window geometry against
+the session accessibility bus. Flatpak proxies must belong to the same
+Flatpak instance. Missing or ambiguous matches return an error. If an app
+is still starting, wait for its accessible window and retry.
+
+Each call reads the live tree. Scroll and read again for virtualized
+content the app has yet to expose. The server marks the result truncated
+if the tree changes during traversal and nodes are skipped, a child
+belongs to another bus peer, or the 32,768-node limit is reached with
+nodes still pending. A 45-second timeout returns an error.
 
 ## What this is
 
